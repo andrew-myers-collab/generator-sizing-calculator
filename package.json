@@ -1,0 +1,12 @@
+{
+  "name": "generator-sizing-calculator",
+  "version": "1.0.0",
+  "description": "Add up running and starting watts and compare them with generator ratings. Shows safety text next to every result.",
+  "license": "MIT",
+  "author": "Andrew Myers",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "demo": "node demo.js"
+  }
+}

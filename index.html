@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator sizing calculator</title>
+<style>
+  body { font-family: sans-serif; max-width: 52rem; margin: 1rem auto; padding: 0 1rem; color: #111; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #999; padding: 0.3rem 0.5rem; text-align: left; }
+  input[type=number] { width: 6rem; }
+  fieldset { margin: 1rem 0; }
+  #safety-box { border: 3px solid #b00020; padding: 0.5rem 1rem; margin: 1rem 0; background: #fff4f4; }
+  #safety-box .src { font-size: 0.85rem; color: #444; }
+  .status { font-weight: bold; }
+  .note { font-size: 0.9rem; color: #333; }
+  @media print {
+    .no-print { display: none; }
+    #safety-box { display: block; border: 3px solid #000; background: #fff; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<h1>Generator sizing calculator</h1>
+<p class="note">All watts here are synthetic example values. Read your own appliance and generator labels.
+This page adds up watts. It does not check any circuit and gives no wiring instructions.</p>
+
+<section class="no-print">
+  <h2>Appliances</h2>
+  <table>
+    <thead><tr><th>Use</th><th>Qty</th><th>Name</th><th>Running W</th><th>Starting W</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <fieldset>
+    <legend>Add appliance</legend>
+    <form id="add-form">
+      <label>Name <input id="add-name" type="text"></label>
+      <label>Running W <input id="add-run" type="number" min="0" max="20000" step="1"></label>
+      <label>Starting W <input id="add-start" type="number" min="0" max="20000" step="1"></label>
+      <button type="submit">Add appliance</button>
+    </form>
+    <div id="add-errors" role="alert"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Generator (from its label)</legend>
+    <label>Rated W <input id="gen-rated" type="number" min="0" step="1" value="3500"></label>
+    <label>Starting W <input id="gen-start" type="number" min="0" step="1" value="4375"></label>
+    <label>Headroom % <input id="headroom" type="number" min="50" max="100" step="1" value="80"></label>
+    <div class="note">Headroom is a conservative planning choice, not a published limit. Range 50 to 100.</div>
+  </fieldset>
+  <button type="button" id="print-btn">Print</button>
+</section>
+
+<section id="result" aria-live="polite">
+  <h2>Result</h2>
+  <p id="totals"></p>
+  <p id="verdict"></p>
+  <p class="note">Surge rule: motors start at different times. This page uses the single largest extra start load.
+  This is a planning simplification. Amps are watts divided by 120 V. The page does not check any circuit.</p>
+</section>
+
+<section id="safety-box">
+  <h2>Safety</h2>
+  <ul id="safety-list"></ul>
+</section>
+
+<script src="src/sizing.js"></script>
+<script>
+(function () {
+  var S = window.Sizing;
+  var items = S.loadSample().map(function (it) { it.ticked = false; return it; });
+  var rows = document.getElementById('rows');
+
+  function el(tag, text) {
+    var e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function drawRows() {
+    rows.textContent = '';
+    items.forEach(function (it) {
+      var tr = el('tr');
+      var c1 = el('td'), box = el('input');
+      box.type = 'checkbox'; box.checked = it.ticked;
+      box.setAttribute('aria-label', 'Use ' + it.name);
+      box.onchange = function () { it.ticked = box.checked; update(); };
+      c1.appendChild(box);
+      var c2 = el('td'), q = el('input');
+      q.type = 'number'; q.min = 1; q.max = 20; q.step = 1; q.value = it.qty;
+      q.setAttribute('aria-label', 'Quantity of ' + it.name);
+      q.onchange = function () { it.qty = Number(q.value); update(); };
+      c2.appendChild(q);
+      tr.appendChild(c1); tr.appendChild(c2);
+      tr.appendChild(el('td', it.name));
+      tr.appendChild(el('td', String(it.runningW)));
+      tr.appendChild(el('td', String(it.startingW)));
+      rows.appendChild(tr);
+    });
+  }
+
+  function num(id) { return Number(document.getElementById(id).value); }
+
+  function update() {
+    var t = S.totalLoad(items);
+    var bad = items.filter(function (it) { return it.ticked && !S.validateItem(it).ok; });
+    var msg = 'Running ' + t.runningW + ' W (' + S.ampsAt(t.runningW) + ' A at 120 V). ' +
+      'Peak ' + t.peakW + ' W (' + S.ampsAt(t.peakW) + ' A at 120 V)' +
+      (t.surgeItem ? ', largest start load: ' + t.surgeItem : '') + '.';
+    if (bad.length) msg += ' Not counted, invalid quantity: ' + bad.map(function (b) { return b.name; }).join(', ') + '.';
+    document.getElementById('totals').textContent = msg;
+    var out = document.getElementById('verdict');
+    try {
+      var gen = { ratedW: num('gen-rated'), startingW: num('gen-start') };
+      var v = S.verdict(t, gen, num('headroom') / 100);
+      out.textContent = 'Generator ' + gen.ratedW + '/' + gen.startingW + ' W: ' + v.status +
+        '. Margin ' + v.marginW + ' W at ' + num('headroom') + '% headroom.' +
+        (v.reasons.length ? ' ' + v.reasons.join('; ') + '.' : '');
+      out.className = 'status';
+    } catch (e) {
+      out.textContent = 'Headroom must be from 50 to 100 percent.';
+    }
+  }
+
+  document.getElementById('add-form').onsubmit = function (ev) {
+    ev.preventDefault();
+    var it = {
+      id: 'user' + items.length,
+      name: document.getElementById('add-name').value,
+      runningW: num('add-run'), startingW: num('add-start'), qty: 1, ticked: true
+    };
+    var v = S.validateItem(it);
+    document.getElementById('add-errors').textContent = v.errors.join('. ');
+    if (!v.ok) return;
+    items.push(it);
+    drawRows(); update();
+  };
+  document.getElementById('print-btn').onclick = function () { window.print(); };
+  ['gen-rated', 'gen-start', 'headroom'].forEach(function (id) {
+    document.getElementById(id).oninput = update;
+  });
+
+  var list = document.getElementById('safety-list');
+  S.safetyText().forEach(function (s) {
+    var li = el('li', s.text + ' ');
+    li.appendChild(el('span', 'Source: ' + s.source)).className = 'src';
+    list.appendChild(li);
+  });
+
+  drawRows(); update();
+})();
+</script>
+</body>
+</html>
