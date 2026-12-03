@@ -1,5 +1,7 @@
 # generator-sizing-calculator
 
+[![ci](https://github.com/andrew-myers-collab/generator-sizing-calculator/actions/workflows/ci.yml/badge.svg)](https://github.com/andrew-myers-collab/generator-sizing-calculator/actions/workflows/ci.yml)
+
 During a power outage, people guess how big a generator they need and often overload it or run it in an unsafe place. This page adds up running and starting watts for a list of appliances, shows which generator sizes the numbers fit, and puts safety text from public sources next to every result.
 
 ## Quick start
