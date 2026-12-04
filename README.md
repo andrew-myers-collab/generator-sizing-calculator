@@ -66,3 +66,7 @@ The wording was written from the author's knowledge of these public sources and 
 - The tool does not claim to follow any standard. The result states what the numbers show.
 
 All data is synthetic example values.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
